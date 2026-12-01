@@ -11,6 +11,7 @@
 | Mắt Thần (SoM WebP + VLM) | `mat_than_analyze_image` | `webcrawler eye <img> --som-out <out.webp>` |
 | Chụp web Playwright cô lập | `playwright_capture_target` | `webcrawler capture <url> --out <dir>` |
 | Thu hoạch & nén dataset | `harvest_and_chunk_to_json` | `webcrawler harvest <in> --out <dir>` |
+| Tự tịnh tiến hệ thống (Harness) | `run_self_harness` | `webcrawler harness --state <json> --iterations 4` |
 
 ## 2. Quy tắc Bảo mật & Hiệu suất (Bắt buộc)
 

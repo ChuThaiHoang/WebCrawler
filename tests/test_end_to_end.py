@@ -144,6 +144,38 @@ def _test_deep_research_offline(tmp_path: Path) -> dict[str, int]:
     return {"pages_fetched": res["pages_fetched"], "research_chunks": res["dataset"]["total_chunks"]}
 
 
+def _test_self_harness(tmp_path: Path) -> dict[str, object]:
+    from webcrawler.harness import load_active_profile, record_provider_metric, run_harness
+
+    state_file = tmp_path / "harness_state.json"
+    # Seed provider telemetry: searxng failing slowly, brave fast & reliable
+    record_provider_metric("searxng", False, 1500.0, state_path=state_file)
+    record_provider_metric("searxng", False, 1600.0, state_path=state_file)
+    record_provider_metric("brave", True, 90.0, state_path=state_file)
+    record_provider_metric("brave", True, 110.0, state_path=state_file)
+
+    res = run_harness(state_path=state_file, iterations=2, seed=42)
+    assert state_file.exists() and Path(res["history_path"]).exists()
+    assert res["best_score"] >= res["baseline_score"] > 0
+    assert res["active_profile"]["provider_order"][0] == "brave"
+    assert res["active_profile"]["provider_order"][-1] == "searxng"
+
+    # Verify web_search picks up the promoted provider order automatically via WEBCRAWLER_HARNESS_STATE
+    call_order: list[str] = []
+    with mock.patch.dict(os.environ, {"WEBCRAWLER_HARNESS_STATE": str(state_file)}):
+        assert load_active_profile()["provider_order"][0] == "brave"
+        with mock.patch.object(
+            wr, "search_brave", side_effect=lambda q, m: (call_order.append("brave"), [wr.SearchHit("B", "https://example.com", "ok", "brave")])[1]
+        ), mock.patch.object(wr, "search_searxng", side_effect=lambda q, m: (call_order.append("searxng"), [])[1]):
+            s_res = wr.web_search("harness query", max_results=2)
+    assert s_res["provider_used"] == "brave" and call_order == ["brave"]
+
+    # Second run must never regress best_score
+    res2 = run_harness(state_path=state_file, iterations=1, seed=7)
+    assert res2["generation"] >= res["generation"]
+    return {"harness_generation": res2["generation"], "harness_best_score": res2["best_score"]}
+
+
 def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
     proc = subprocess.Popen(
         [sys.executable, str(ROOT / "webcrawler" / "mcp_server.py")],
@@ -169,6 +201,13 @@ def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
                 },
             },
         },
+        {
+            "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+            "params": {
+                "name": "run_self_harness",
+                "arguments": {"state_path": str(out_dir / "mcp_harness.json"), "iterations": 1, "seed": 1},
+            },
+        },
     ]
     for req in requests:
         proc.stdin.write(json.dumps(req) + "\n")
@@ -177,15 +216,18 @@ def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
     responses = [json.loads(ln) for ln in proc.stdout.read().splitlines() if ln.strip()]
     proc.wait(timeout=30)
 
-    assert len(responses) == 5
+    assert len(responses) == 6
     assert responses[0]["result"]["serverInfo"]["version"] == __version__
-    assert len(responses[1]["result"]["tools"]) == 7
+    assert len(responses[1]["result"]["tools"]) == 8
     assert responses[2]["result"]["isError"] is False
     assert responses[3]["result"]["isError"] is True  # SSRF blocked cleanly via MCP
     assert responses[4]["result"]["isError"] is False
     payload = json.loads(responses[4]["result"]["content"][0]["text"])
     assert payload["dataset"]["compressed"] is True
     assert payload["dataset"]["total_chunks"] >= 3
+    assert responses[5]["result"]["isError"] is False
+    h_payload = json.loads(responses[5]["result"]["content"][0]["text"])
+    assert h_payload["best_score"] > 0
 
 
 def main() -> None:
@@ -202,7 +244,10 @@ def main() -> None:
         # 2. Concurrent Deep Research + Audit Log + Dataset Export
         research_stats = _test_deep_research_offline(tmp_path)
 
-        # 3. Multimodal files including colliding filenames across subdirs & near-duplicate image
+        # 3. Self-Advancing Harness (monotonic ratchet + provider telemetry)
+        harness_stats = _test_self_harness(tmp_path)
+
+        # 4. Multimodal files including colliding filenames across subdirs & near-duplicate image
         (raw_dir / "guide.md").write_text(
             "WebCrawler v2.0 Privacy-First Deep Research.\n\n"
             + ("Concurrent BFS search and gzipped JSONL training export for AI agents. " * 20),
@@ -220,7 +265,7 @@ def main() -> None:
         _make_sample_ui_image(img_b, accent=(18, 185, 129))  # near-duplicate of img_a
         vid_created = _make_sample_video(raw_dir / "demo.mp4")
 
-        # 4. Mắt Thần WebP vs PNG + zero-OpenCV fallback
+        # 5. Mắt Thần WebP vs PNG + zero-OpenCV fallback
         som_webp = tmp_path / "som.webp"
         som_png = tmp_path / "som.png"
         eye_webp = analyze_image_mat_than(img_a, som_output_path=som_webp, max_dim=1024)
@@ -229,7 +274,7 @@ def main() -> None:
         assert len(fallback_boxes) >= 2
         webp_saved_pct = round((1.0 - som_webp.stat().st_size / max(1, som_png.stat().st_size)) * 100.0, 1)
 
-        # 5. Concurrent Harvest (collision check) + Perceptual dHash dedup in Chunker
+        # 6. Concurrent Harvest (collision check) + Perceptual dHash dedup in Chunker
         bundle = harvest_path(raw_dir, work_dir=tmp_path / "work", keyframe_interval_sec=1.5)
         img_records = [r for r in bundle["records"] if r["modality"] == "image"]
         assert len(img_records) == 2
@@ -250,7 +295,7 @@ def main() -> None:
             else:
                 json.loads(content)
 
-        # 6. MCP stdio end-to-end
+        # 7. MCP stdio end-to-end
         _test_mcp_stdio(raw_dir, tmp_path)
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
@@ -263,12 +308,13 @@ def main() -> None:
                     "video_tested": vid_created,
                     "ssrf_and_prompt_injection_verified": True,
                     **research_stats,
+                    **harness_stats,
                     "mat_than_regions": eye_webp["detected_regions_count"],
                     "mat_than_pil_fallback_regions": len(fallback_boxes),
                     "som_webp_saved_pct": webp_saved_pct,
                     "dataset_space_saved_pct": ds["space_saved_pct"],
                     "duplicates_dropped": ds["duplicates_dropped"],
-                    "mcp_tools_verified": 7,
+                    "mcp_tools_verified": 8,
                 },
                 ensure_ascii=False,
                 indent=2,

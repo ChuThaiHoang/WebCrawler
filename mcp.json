@@ -9,6 +9,7 @@
         "HTTP_PROXY": "",
         "HTTPS_PROXY": "",
         "AUDIT_LOG_PATH": "",
+        "WEBCRAWLER_HARNESS_STATE": "",
         "OLLAMA_BASE_URL": "http://127.0.0.1:11434",
         "OLLAMA_VISION_MODEL": "qwen2.5vl:3b",
         "OLLAMA_KEEP_ALIVE": "0",

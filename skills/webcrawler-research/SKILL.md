@@ -13,6 +13,7 @@ description: Privacy-first deep web research, SSRF-safe extraction, Mắt Thần
    - Multi-hop research + training export: `deep_research` (`webcrawler research "<query>" --depth 1 --max-pages 12 --out ./dataset_out`).
 3. **Visual Capture (when JS/UI matters)**: Run `playwright_capture_target` (ephemeral, SSRF-guarded) or `mat_than_analyze_image` to emit WebP Set-of-Marks overlays and optional Ollama VLM captions (`OLLAMA_KEEP_ALIVE=0`).
 4. **Local Multimodal Harvest**: Run `harvest_and_chunk_to_json` (`webcrawler harvest <dir> --out <out>`) to emit 5 gzipped files: `chunks.json.gz`, `train_sharegpt.jsonl.gz`, `train_alpaca.jsonl.gz`, `train_chatml.jsonl.gz`, `train_vlm_multimodal.jsonl.gz`.
+5. **Self-Advancing Harness**: Run `run_self_harness` (`webcrawler harness --state ./harness_state.json --iterations 4`) to monotonically tune workers/chunking/dHash/provider failover order with hard SSRF & `.gz` integrity gates, then export `WEBCRAWLER_HARNESS_STATE=./harness_state.json`.
 
 ## Guardrails
 

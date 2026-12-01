@@ -17,6 +17,9 @@ Công cụ hợp nhất gọn nhẹ cho **AI Agent & Model Training** (chỉ 2 p
    - Xuất 5 tệp nén Gzip mức 9 (`chunks.json.gz`, `train_sharegpt.jsonl.gz`, `train_alpaca.jsonl.gz`, `train_chatml.jsonl.gz`, `train_vlm_multimodal.jsonl.gz`) — Unsloth & Hugging Face `datasets` đọc trực tiếp.
 4. **Sandbox Docker đa tầng ([docker-compose.yml](docker-compose.yml)):**
    - `egress-gateway` + `searxng` + `crawl4ai` chạy non-root, `read_only: true`, `cap_drop: ALL`, `no-new-privileges`, mạng nội bộ `internal: true`.
+5. **Lớp tự tịnh tiến Harness ([webcrawler/harness.py](webcrawler/harness.py)):**
+   - Chu trình **Đo -> Đánh giá -> Biến dị có biên -> Thăng hạng đơn điệu / Tự rollback** qua `harness_state.json` & `harness_history.jsonl`.
+   - Khóa cứng cổng bảo mật (SSRF + Prompt-Injection boundary + toàn vẹn `.gz`) trước mọi lần thăng hạng; tự động xếp lại thứ tự `provider_order` theo telemetry thực tế khi đặt `WEBCRAWLER_HARNESS_STATE`.
 
 ## Cài đặt nhanh (1 lệnh)
 
@@ -42,6 +45,10 @@ pyinstaller --onefile --name webcrawler webcrawler/cli.py
 # Kiểm tra môi trường
 webcrawler doctor
 
+# Chạy lớp tự tịnh tiến harness (tự tối ưu workers/chunk/dHash/provider_order, rollback nếu tụt điểm)
+webcrawler harness --state ./harness_state.json --iterations 4
+export WEBCRAWLER_HARNESS_STATE=./harness_state.json
+
 # Deep research đa luồng + xuất thẳng dataset nén cho fine-tune
 webcrawler research "local llm quantization" --depth 1 --max-pages 12 --workers 6 --out ./dataset_research
 
@@ -64,4 +71,4 @@ python3 tests/test_end_to_end.py
 
 ## Tích hợp MCP (Claude Code / Cursor / Gemini CLI / Antigravity)
 
-Gắn [mcp.json](mcp.json) hoặc chạy trực tiếp `webcrawler-mcp` (7 công cụ JSON-RPC 2.0 qua stdio).
+Gắn [mcp.json](mcp.json) hoặc chạy trực tiếp `webcrawler-mcp` (8 công cụ JSON-RPC 2.0 qua stdio).

@@ -11,6 +11,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from webcrawler.harness import load_active_profile, run_harness
 from webcrawler.json_chunker import build_training_datasets
 from webcrawler.multimodal_harvester import harvest_path
 from webcrawler.playwright_eye import analyze_image_mat_than, playwright_capture_target
@@ -18,6 +19,7 @@ from webcrawler.web_research import check_environment_health, deep_research, fet
 
 
 def main() -> None:
+    prof = load_active_profile()
     parser = argparse.ArgumentParser(
         prog="webcrawler",
         description="Privacy-First Deep Research + Mắt Thần Vision + Compact JSONL Training Dataset CLI",
@@ -42,15 +44,15 @@ def main() -> None:
     p_res.add_argument("--same-domain", action="store_true")
     p_res.add_argument("--provider", default="auto")
     p_res.add_argument("--out", default=None, help="Output directory for research_report.json + .jsonl.gz datasets")
-    p_res.add_argument("--chunk-size", type=int, default=800)
-    p_res.add_argument("--overlap", type=int, default=120)
-    p_res.add_argument("--workers", type=int, default=6)
+    p_res.add_argument("--chunk-size", type=int, default=prof["chunk_size"])
+    p_res.add_argument("--overlap", type=int, default=prof["overlap"])
+    p_res.add_argument("--workers", type=int, default=prof["workers"])
     p_res.add_argument("--no-compress", action="store_true")
 
     p_eye = sub.add_parser("eye", help="Run Mắt Thần vision analysis + WebP Set-of-Marks")
     p_eye.add_argument("image_path")
     p_eye.add_argument("--som-out", default=None)
-    p_eye.add_argument("--max-dim", type=int, default=1024)
+    p_eye.add_argument("--max-dim", type=int, default=prof["max_dim"])
     p_eye.add_argument("--vlm", action="store_true")
 
     p_pw = sub.add_parser("capture", help="SSRF-safe ephemeral Playwright capture + Mắt Thần")
@@ -63,14 +65,20 @@ def main() -> None:
     p_harv = sub.add_parser("harvest", help="Harvest local text/image/video -> chunk -> compact JSON/JSONL(.gz)")
     p_harv.add_argument("input_path")
     p_harv.add_argument("--out", required=True)
-    p_harv.add_argument("--chunk-size", type=int, default=800)
-    p_harv.add_argument("--overlap", type=int, default=120)
+    p_harv.add_argument("--chunk-size", type=int, default=prof["chunk_size"])
+    p_harv.add_argument("--overlap", type=int, default=prof["overlap"])
     p_harv.add_argument("--interval", type=float, default=2.0)
     p_harv.add_argument("--max-frames", type=int, default=12)
-    p_harv.add_argument("--max-dim", type=int, default=1024)
-    p_harv.add_argument("--workers", type=int, default=None)
+    p_harv.add_argument("--max-dim", type=int, default=prof["max_dim"])
+    p_harv.add_argument("--workers", type=int, default=prof["workers"])
     p_harv.add_argument("--no-compress", action="store_true")
     p_harv.add_argument("--vlm", action="store_true")
+
+    p_har = sub.add_parser("harness", help="Run self-advancing monotonic evaluation & ratchet optimization")
+    p_har.add_argument("--state", default="harness_state.json", help="Path to persisted harness_state.json")
+    p_har.add_argument("--iterations", type=int, default=3)
+    p_har.add_argument("--corpus", default=None, help="Optional local corpus directory to benchmark")
+    p_har.add_argument("--seed", type=int, default=None)
 
     args = parser.parse_args()
 
@@ -117,9 +125,17 @@ def main() -> None:
             output_dir=args.out,
             chunk_size=args.chunk_size,
             overlap=args.overlap,
+            dedup_hamming=prof["dedup_hamming"],
             compress=not args.no_compress,
         )
         res = {"harvest": {k: v for k, v in bundle.items() if k != "records"}, "dataset": ds}
+    elif args.command == "harness":
+        res = run_harness(
+            state_path=args.state,
+            iterations=args.iterations,
+            corpus_path=args.corpus,
+            seed=args.seed,
+        )
     else:
         raise SystemExit(1)
 

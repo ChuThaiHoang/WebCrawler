@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import socket
+import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -310,10 +311,21 @@ def search_duckduckgo_html(query: str, max_results: int = 8) -> list[SearchHit]:
 
 
 def web_search(query: str, max_results: int = 8, provider: str = "auto") -> dict[str, Any]:
-    """Run multi-provider internet search with automatic failover."""
-    order = ["searxng", "tavily", "brave", "duckduckgo"] if provider == "auto" else [provider]
+    """Run multi-provider internet search with automatic failover and optional harness telemetry."""
+    harness_on = bool(os.getenv("WEBCRAWLER_HARNESS_STATE", "").strip())
+    if provider == "auto":
+        if harness_on:
+            from webcrawler.harness import load_active_profile
+
+            order = load_active_profile()["provider_order"]
+        else:
+            order = ["searxng", "tavily", "brave", "duckduckgo"]
+    else:
+        order = [provider]
+
     errors: list[str] = []
     for eng in order:
+        t0 = time.perf_counter()
         try:
             if eng == "searxng":
                 hits = search_searxng(query, max_results)
@@ -326,6 +338,10 @@ def web_search(query: str, max_results: int = 8, provider: str = "auto") -> dict
             else:
                 continue
             if hits:
+                if harness_on:
+                    from webcrawler.harness import record_provider_metric
+
+                    record_provider_metric(eng, True, (time.perf_counter() - t0) * 1000.0)
                 append_audit_log("web_search", query, "ok", {"provider": eng, "count": len(hits)})
                 return {
                     "query": query,
@@ -334,6 +350,10 @@ def web_search(query: str, max_results: int = 8, provider: str = "auto") -> dict
                     "results": [asdict(h) for h in hits],
                 }
         except Exception as exc:  # pragma: no cover
+            if harness_on:
+                from webcrawler.harness import record_provider_metric
+
+                record_provider_metric(eng, False, (time.perf_counter() - t0) * 1000.0)
             errors.append(f"{eng}: {exc}")
     append_audit_log("web_search", query, "empty", {"errors": errors})
     return {"query": query, "provider_used": None, "count": 0, "results": [], "errors": errors}
@@ -596,6 +616,7 @@ def check_environment_health() -> dict[str, Any]:
         "crawl4ai_url": os.getenv("CRAWL4AI_BASE_URL", "") or None,
         "proxy_configured": _has_proxy_env(),
         "audit_log_path": os.getenv("AUDIT_LOG_PATH", "") or None,
+        "harness_state": os.getenv("WEBCRAWLER_HARNESS_STATE", "") or None,
         "ollama_base_url": os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
         "ollama_keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "0"),
         "bs4_installed": BeautifulSoup is not None,

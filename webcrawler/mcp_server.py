@@ -12,6 +12,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from webcrawler import __version__
+from webcrawler.harness import load_active_profile, run_harness
 from webcrawler.json_chunker import build_training_datasets
 from webcrawler.multimodal_harvester import harvest_path
 from webcrawler.playwright_eye import analyze_image_mat_than, playwright_capture_target
@@ -119,10 +120,24 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["input_path", "output_dir"],
         },
     },
+    {
+        "name": "run_self_harness",
+        "description": "Run self-advancing monotonic evaluation & ratchet optimization with hard security/integrity gates and automatic rollback.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "state_path": {"type": "string", "default": "harness_state.json"},
+                "iterations": {"type": "integer", "default": 3},
+                "corpus_path": {"type": "string"},
+                "seed": {"type": "integer"},
+            },
+        },
+    },
 ]
 
 
 def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
+    prof = load_active_profile()
     if name == "health_check":
         return check_environment_health()
     if name == "web_search":
@@ -142,10 +157,10 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             same_domain_only=bool(args.get("same_domain_only", False)),
             provider=args.get("provider", "auto"),
             output_dir=args.get("output_dir"),
-            chunk_size=int(args.get("chunk_size", 800)),
-            overlap=int(args.get("overlap", 120)),
+            chunk_size=int(args.get("chunk_size", prof["chunk_size"])),
+            overlap=int(args.get("overlap", prof["overlap"])),
             compress=bool(args.get("compress", True)),
-            workers=int(args.get("workers", 6)),
+            workers=int(args.get("workers", prof["workers"])),
         )
     if name == "mat_than_analyze_image":
         return analyze_image_mat_than(
@@ -153,7 +168,7 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             som_output_path=args.get("som_output_path"),
             use_vlm=bool(args.get("use_vlm", False)),
             vlm_prompt=args.get("vlm_prompt"),
-            max_dim=int(args.get("max_dim", 1024)),
+            max_dim=int(args.get("max_dim", prof["max_dim"])),
         )
     if name == "playwright_capture_target":
         return playwright_capture_target(
@@ -172,16 +187,25 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             keyframe_interval_sec=float(args.get("keyframe_interval_sec", 2.0)),
             max_keyframes=int(args.get("max_keyframes", 12)),
             use_vlm=bool(args.get("use_vlm", False)),
-            max_dim=int(args.get("max_dim", 1024)),
+            max_dim=int(args.get("max_dim", prof["max_dim"])),
+            workers=prof["workers"],
         )
         dataset = build_training_datasets(
             harvest_bundle=bundle,
             output_dir=args["output_dir"],
-            chunk_size=int(args.get("chunk_size", 800)),
-            overlap=int(args.get("overlap", 120)),
+            chunk_size=int(args.get("chunk_size", prof["chunk_size"])),
+            overlap=int(args.get("overlap", prof["overlap"])),
+            dedup_hamming=prof["dedup_hamming"],
             compress=bool(args.get("compress", True)),
         )
         return {"harvest_summary": {k: v for k, v in bundle.items() if k != "records"}, "dataset": dataset}
+    if name == "run_self_harness":
+        return run_harness(
+            state_path=args.get("state_path", "harness_state.json"),
+            iterations=int(args.get("iterations", 3)),
+            corpus_path=args.get("corpus_path"),
+            seed=args.get("seed"),
+        )
     raise ValueError(f"Unknown tool: {name}")
 
 

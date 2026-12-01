@@ -11,3 +11,5 @@ venv/
 out_*/
 dataset_*/
 audit.jsonl
+harness_state.json
+*_history.jsonl
