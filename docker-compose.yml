@@ -1,0 +1,77 @@
+# Hardened Multi-Layer Privacy Sandbox for Deep Research (Defense-in-Depth)
+# - `sandbox_internal` has `internal: true`: no direct internet egress, blocks LAN/host/metadata SSRF.
+# - All outbound traffic routes strictly through `egress-gateway` (VPN/proxy).
+# - Every worker runs non-root, read-only rootfs, cap_drop ALL, no-new-privileges, bounded RAM/PIDs.
+# - Optional Tier-1 kernel isolation: uncomment `runtime: runsc` if gVisor is installed.
+
+services:
+  egress-gateway:
+    image: qmcgaw/gluetun:latest
+    container_name: webcrawler-egress-gateway
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - VPN_SERVICE_PROVIDER=${VPN_PROVIDER:-custom}
+      - HTTPPROXY=on
+      - SHADOWSOCKS=off
+      - FIREWALL_OUTBOUND_SUBNETS=172.28.0.0/16
+    networks:
+      - public_egress
+      - sandbox_internal
+    restart: unless-stopped
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: webcrawler-searxng
+    user: "977:977"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - HTTP_PROXY=http://egress-gateway:8888
+      - HTTPS_PROXY=http://egress-gateway:8888
+      - NO_PROXY=localhost,127.0.0.1,searxng,crawl4ai,egress-gateway
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /var/cache/searxng:rw,noexec,nosuid,size=128m
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - sandbox_internal
+    mem_limit: 512m
+    pids_limit: 64
+
+  crawl4ai:
+    image: ghcr.io/unclecode/crawl4ai:latest
+    container_name: webcrawler-crawl4ai
+    # runtime: runsc
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - HTTP_PROXY=http://egress-gateway:8888
+      - HTTPS_PROXY=http://egress-gateway:8888
+      - SEARXNG_URL=http://searxng:8080
+      - NO_PROXY=searxng,egress-gateway
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+      - /home/appuser/.cache:rw,noexec,nosuid,size=256m
+    ports:
+      - "127.0.0.1:11235:11235"
+    networks:
+      - sandbox_internal
+    cpus: "2.0"
+    mem_limit: 2g
+    pids_limit: 128
+
+networks:
+  sandbox_internal:
+    driver: bridge
+    internal: true
+  public_egress:
+    driver: bridge

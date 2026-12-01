@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "webcrawler": {
+      "command": "webcrawler-mcp",
+      "args": [],
+      "env": {
+        "SEARXNG_URL": "http://127.0.0.1:8080",
+        "CRAWL4AI_BASE_URL": "",
+        "HTTP_PROXY": "",
+        "HTTPS_PROXY": "",
+        "AUDIT_LOG_PATH": "",
+        "OLLAMA_BASE_URL": "http://127.0.0.1:11434",
+        "OLLAMA_VISION_MODEL": "qwen2.5vl:3b",
+        "OLLAMA_KEEP_ALIVE": "0",
+        "TAVILY_API_KEY": "",
+        "BRAVE_API_KEY": ""
+      },
+      "description": "WebCrawler MCP: Privacy-first Deep Research, SSRF-safe Fetch, Mắt Thần Vision & Compressed JSONL Dataset Builder"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--caps=vision", "--isolated"],
+      "description": "Microsoft Playwright MCP with Accessibility Tree + Vision (--caps=vision) in isolated ephemeral mode"
+    }
+  }
+}

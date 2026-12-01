@@ -1,0 +1,3 @@
+# Core lightweight dependencies (~15MB total; OpenCV, BS4, Playwright, PyPDF are optional)
+pillow>=10.0.0
+numpy>=1.24.0
