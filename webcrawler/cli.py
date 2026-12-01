@@ -11,6 +11,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from webcrawler.agent import run_research_agent
 from webcrawler.harness import load_active_profile, run_harness
 from webcrawler.json_chunker import build_training_datasets
 from webcrawler.multimodal_harvester import harvest_path
@@ -80,6 +81,17 @@ def main() -> None:
     p_har.add_argument("--corpus", default=None, help="Optional local corpus directory to benchmark")
     p_har.add_argument("--seed", type=int, default=None)
 
+    p_ag = sub.add_parser("agent", help="Run autonomous Deep Research Self-Agent (Plan -> Research -> Reflect -> Report + Dataset)")
+    p_ag.add_argument("goal")
+    p_ag.add_argument("--rounds", type=int, default=3)
+    p_ag.add_argument("--max-pages", type=int, default=4, help="Max pages per search query")
+    p_ag.add_argument("--depth", type=int, default=1)
+    p_ag.add_argument("--same-domain", action="store_true")
+    p_ag.add_argument("--provider", default="auto")
+    p_ag.add_argument("--out", default=None, help="Output directory for final_report.md, agent_trace.json & .jsonl.gz")
+    p_ag.add_argument("--workers", type=int, default=prof["workers"])
+    p_ag.add_argument("--no-compress", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "doctor":
@@ -135,6 +147,18 @@ def main() -> None:
             iterations=args.iterations,
             corpus_path=args.corpus,
             seed=args.seed,
+        )
+    elif args.command == "agent":
+        res = run_research_agent(
+            goal=args.goal,
+            max_rounds=args.rounds,
+            max_pages_per_query=args.max_pages,
+            max_depth=args.depth,
+            same_domain_only=args.same_domain,
+            provider=args.provider,
+            output_dir=args.out,
+            workers=args.workers,
+            compress=not args.no_compress,
         )
     else:
         raise SystemExit(1)

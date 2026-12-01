@@ -12,7 +12,11 @@
         "WEBCRAWLER_HARNESS_STATE": "",
         "OLLAMA_BASE_URL": "http://127.0.0.1:11434",
         "OLLAMA_VISION_MODEL": "qwen2.5vl:3b",
+        "OLLAMA_CHAT_MODEL": "",
         "OLLAMA_KEEP_ALIVE": "0",
+        "LLM_BASE_URL": "",
+        "LLM_API_KEY": "",
+        "LLM_MODEL": "",
         "TAVILY_API_KEY": "",
         "BRAVE_API_KEY": ""
       },

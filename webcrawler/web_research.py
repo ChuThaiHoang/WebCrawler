@@ -495,6 +495,7 @@ def deep_research(
     overlap: int = 120,
     compress: bool = True,
     workers: int = 6,
+    include_text: bool = False,
 ) -> dict[str, Any]:
     """Run privacy-first concurrent recursive web research and optionally export compressed training datasets."""
     search_res = web_search(query, max_results=max_results, provider=provider)
@@ -563,7 +564,7 @@ def deep_research(
         "errors_count": len(errors),
         "errors": errors,
         "pages": [
-            {k: v for k, v in p.items() if k not in {"text", "untrusted_content"}}
+            (p if include_text else {k: v for k, v in p.items() if k not in {"text", "untrusted_content"}})
             for p in pages
         ],
     }

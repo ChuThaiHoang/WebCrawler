@@ -12,6 +12,7 @@
 | Chụp web Playwright cô lập | `playwright_capture_target` | `webcrawler capture <url> --out <dir>` |
 | Thu hoạch & nén dataset | `harvest_and_chunk_to_json` | `webcrawler harvest <in> --out <dir>` |
 | Tự tịnh tiến hệ thống (Harness) | `run_self_harness` | `webcrawler harness --state <json> --iterations 4` |
+| Self-Agent chuyên Deep Research | `run_deep_research_agent` | `webcrawler agent "<goal>" --rounds 3 --out <dir>` |
 
 ## 2. Quy tắc Bảo mật & Hiệu suất (Bắt buộc)
 

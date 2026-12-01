@@ -20,6 +20,9 @@ Công cụ hợp nhất gọn nhẹ cho **AI Agent & Model Training** (chỉ 2 p
 5. **Lớp tự tịnh tiến Harness ([webcrawler/harness.py](webcrawler/harness.py)):**
    - Chu trình **Đo -> Đánh giá -> Biến dị có biên -> Thăng hạng đơn điệu / Tự rollback** qua `harness_state.json` & `harness_history.jsonl`.
    - Khóa cứng cổng bảo mật (SSRF + Prompt-Injection boundary + toàn vẹn `.gz`) trước mọi lần thăng hạng; tự động xếp lại thứ tự `provider_order` theo telemetry thực tế khi đặt `WEBCRAWLER_HARNESS_STATE`.
+6. **Self-Agent chuyên Deep Research ([webcrawler/agent.py](webcrawler/agent.py)):**
+   - Vòng tự trị có giới hạn **Lập kế hoạch → Cào song song → Phản biện & Cách ly Prompt Injection → Mở rộng truy vấn → Tổng hợp báo cáo `final_report.md` + xuất 5 tệp `.jsonl.gz`**.
+   - Tự nối LLM chuẩn OpenAI (`LLM_BASE_URL`/`LLM_MODEL`) hoặc Ollama cục bộ (`OLLAMA_CHAT_MODEL`, `keep_alive=0`), kèm fallback heuristic chạy được 100% không cần API key.
 
 ## Cài đặt nhanh (1 lệnh)
 
@@ -44,6 +47,9 @@ pyinstaller --onefile --name webcrawler webcrawler/cli.py
 ```bash
 # Kiểm tra môi trường
 webcrawler doctor
+
+# Chạy Self-Agent tự động nghiên cứu sâu đa vòng -> báo cáo có trích dẫn + dataset nén
+webcrawler agent "so sánh kiến trúc Firecracker vs gVisor cho AI sandbox" --rounds 3 --out ./agent_out
 
 # Chạy lớp tự tịnh tiến harness (tự tối ưu workers/chunk/dHash/provider_order, rollback nếu tụt điểm)
 webcrawler harness --state ./harness_state.json --iterations 4
@@ -71,4 +77,4 @@ python3 tests/test_end_to_end.py
 
 ## Tích hợp MCP (Claude Code / Cursor / Gemini CLI / Antigravity)
 
-Gắn [mcp.json](mcp.json) hoặc chạy trực tiếp `webcrawler-mcp` (8 công cụ JSON-RPC 2.0 qua stdio).
+Gắn [mcp.json](mcp.json) hoặc chạy trực tiếp `webcrawler-mcp` (9 công cụ JSON-RPC 2.0 qua stdio).

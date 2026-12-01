@@ -12,6 +12,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from webcrawler import __version__
+from webcrawler.agent import run_research_agent
 from webcrawler.harness import load_active_profile, run_harness
 from webcrawler.json_chunker import build_training_datasets
 from webcrawler.multimodal_harvester import harvest_path
@@ -133,6 +134,25 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "run_deep_research_agent",
+        "description": "Autonomous Deep Research Self-Agent: Plan -> Parallel Safe Research -> Reflect & Quarantine Injections -> Synthesize Cited Report + Compressed Training Dataset.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string"},
+                "max_rounds": {"type": "integer", "default": 3},
+                "max_pages_per_query": {"type": "integer", "default": 4},
+                "max_depth": {"type": "integer", "default": 1},
+                "same_domain_only": {"type": "boolean", "default": False},
+                "provider": {"type": "string", "default": "auto"},
+                "output_dir": {"type": "string"},
+                "workers": {"type": "integer"},
+                "compress": {"type": "boolean", "default": True},
+            },
+            "required": ["goal"],
+        },
+    },
 ]
 
 
@@ -205,6 +225,18 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             iterations=int(args.get("iterations", 3)),
             corpus_path=args.get("corpus_path"),
             seed=args.get("seed"),
+        )
+    if name == "run_deep_research_agent":
+        return run_research_agent(
+            goal=args["goal"],
+            max_rounds=int(args.get("max_rounds", 3)),
+            max_pages_per_query=int(args.get("max_pages_per_query", 4)),
+            max_depth=int(args.get("max_depth", 1)),
+            same_domain_only=bool(args.get("same_domain_only", False)),
+            provider=args.get("provider", "auto"),
+            output_dir=args.get("output_dir"),
+            workers=int(args["workers"]) if args.get("workers") is not None else None,
+            compress=bool(args.get("compress", True)),
         )
     raise ValueError(f"Unknown tool: {name}")
 
