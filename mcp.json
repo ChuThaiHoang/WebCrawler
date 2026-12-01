@@ -26,6 +26,11 @@
       "command": "npx",
       "args": ["-y", "@playwright/mcp@latest", "--caps=vision", "--isolated"],
       "description": "Microsoft Playwright MCP with Accessibility Tree + Vision (--caps=vision) in isolated ephemeral mode"
+    },
+    "rea": {
+      "command": "npx",
+      "args": ["-y", "rea-agents@latest", "mcp"],
+      "description": "REA (morluto/rea) MCP server for lawful, authorized clean-room runtime/API/schema inspection"
     }
   }
 }

@@ -613,6 +613,7 @@ def check_environment_health() -> dict[str, Any]:
         "python": shutil.which("python3") or shutil.which("python"),
         "ffmpeg": shutil.which("ffmpeg"),
         "npx": shutil.which("npx"),
+        "rea_cli": shutil.which("rea"),
         "searxng_url": os.getenv("SEARXNG_URL", "") or None,
         "crawl4ai_url": os.getenv("CRAWL4AI_BASE_URL", "") or None,
         "proxy_configured": _has_proxy_env(),

@@ -23,6 +23,9 @@ Công cụ hợp nhất gọn nhẹ cho **AI Agent & Model Training** (chỉ 2 p
 6. **Self-Agent chuyên Deep Research ([webcrawler/agent.py](webcrawler/agent.py)):**
    - Vòng tự trị có giới hạn **Lập kế hoạch → Cào song song → Phản biện & Cách ly Prompt Injection → Mở rộng truy vấn → Tổng hợp báo cáo `final_report.md` + xuất 5 tệp `.jsonl.gz`**.
    - Tự nối LLM chuẩn OpenAI (`LLM_BASE_URL`/`LLM_MODEL`) hoặc Ollama cục bộ (`OLLAMA_CHAT_MODEL`, `keep_alive=0`), kèm fallback heuristic chạy được 100% không cần API key.
+7. **Tích hợp REA clean-room & Băm mã nguồn/spec ([webcrawler/rea_bridge.py](webcrawler/rea_bridge.py)):**
+   - Kết nối máy chủ MCP `rea` (`npx -y rea-agents@latest mcp` trong [mcp.json](mcp.json)) cho phân tích hợp pháp/được cấp phép.
+   - Bóc tách cấu trúc AST Python (class, hàm, docstring, import) + outline mã nguồn & báo cáo JSON/Markdown do REA xuất ra, lưu `code_symbols.json` + `rea_blueprint.json` và băm nhỏ thành 5 tệp `.json.gz`/`.jsonl.gz` (bỏ qua tệp nhị phân đóng, không vượt DRM).
 
 ## Cài đặt nhanh (1 lệnh)
 
@@ -51,6 +54,9 @@ webcrawler doctor
 # Chạy Self-Agent tự động nghiên cứu sâu đa vòng -> báo cáo có trích dẫn + dataset nén
 webcrawler agent "so sánh kiến trúc Firecracker vs gVisor cho AI sandbox" --rounds 3 --out ./agent_out
 
+# Bóc tách AST/symbol mã nguồn hoặc báo cáo REA (JSON/MD) -> băm nhỏ thành dataset .jsonl.gz
+webcrawler rea ./authorized_repo_or_rea_export --out ./rea_dataset
+
 # Chạy lớp tự tịnh tiến harness (tự tối ưu workers/chunk/dHash/provider_order, rollback nếu tụt điểm)
 webcrawler harness --state ./harness_state.json --iterations 4
 export WEBCRAWLER_HARNESS_STATE=./harness_state.json
@@ -77,4 +83,4 @@ python3 tests/test_end_to_end.py
 
 ## Tích hợp MCP (Claude Code / Cursor / Gemini CLI / Antigravity)
 
-Gắn [mcp.json](mcp.json) hoặc chạy trực tiếp `webcrawler-mcp` (9 công cụ JSON-RPC 2.0 qua stdio).
+Gắn [mcp.json](mcp.json) hoặc chạy trực tiếp `webcrawler-mcp` (10 công cụ JSON-RPC 2.0 qua stdio).

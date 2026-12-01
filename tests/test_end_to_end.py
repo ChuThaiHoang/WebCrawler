@@ -240,6 +240,39 @@ def _test_research_agent(tmp_path: Path) -> dict[str, object]:
     }
 
 
+def _test_rea_ingest_and_chunk(tmp_path: Path) -> dict[str, object]:
+    from webcrawler.rea_bridge import rea_ingest_and_chunk
+
+    src_dir = tmp_path / "rea_src"
+    (src_dir / ".git").mkdir(parents=True)
+    (src_dir / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+    (src_dir / "app.py").write_text(
+        'import json\n\nclass CrawlerEngine:\n    """Core engine."""\n    def fetch(self, url: str) -> str:\n        return url\n\n'
+        'def parse_schema(payload: dict) -> list:\n    """Parse API contract."""\n    return list(payload.keys())\n',
+        encoding="utf-8",
+    )
+    (src_dir / "api.ts").write_text(
+        "export interface ApiSpec { endpoint: string }\nexport async function queryApi(x: string) { return x; }\n",
+        encoding="utf-8",
+    )
+    (src_dir / "rea_export.json").write_text(
+        json.dumps({"endpoints": ["/v1/search", "/v1/crawl"], "auth": "bearer-external-proxy"}),
+        encoding="utf-8",
+    )
+    (src_dir / "opaque.bin").write_bytes(b"\x7fELF\x00\x01\x02")
+
+    out_dir = tmp_path / "rea_out"
+    res = rea_ingest_and_chunk(str(src_dir), output_dir=out_dir, chunk_size=220, overlap=40, compress=True)
+    assert Path(res["blueprint_path"]).exists()
+    assert res["symbols_path"] and Path(res["symbols_path"]).exists()
+    symbols = json.loads(Path(res["symbols_path"]).read_text(encoding="utf-8"))
+    py_entry = next(s for s in symbols if s["language"] == "python")
+    assert {s["name"] for s in py_entry["symbols"]} == {"CrawlerEngine", "parse_schema"}
+    assert res["binary_targets_requiring_authorized_rea_mcp"] == ["opaque.bin"]
+    assert res["dataset"] and res["dataset"]["compressed"] is True and res["dataset"]["total_chunks"] >= 3
+    return {"rea_files_ingested": res["files_ingested"], "rea_chunks": res["dataset"]["total_chunks"]}
+
+
 def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
     proc = subprocess.Popen(
         [sys.executable, str(ROOT / "webcrawler" / "mcp_server.py")],
@@ -272,6 +305,13 @@ def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
                 "arguments": {"state_path": str(out_dir / "mcp_harness.json"), "iterations": 1, "seed": 1},
             },
         },
+        {
+            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {
+                "name": "rea_ingest_and_chunk",
+                "arguments": {"target": str(out_dir / "rea_src"), "output_dir": str(out_dir / "mcp_rea_out")},
+            },
+        },
     ]
     for req in requests:
         proc.stdin.write(json.dumps(req) + "\n")
@@ -280,9 +320,9 @@ def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
     responses = [json.loads(ln) for ln in proc.stdout.read().splitlines() if ln.strip()]
     proc.wait(timeout=30)
 
-    assert len(responses) == 6
+    assert len(responses) == 7
     assert responses[0]["result"]["serverInfo"]["version"] == __version__
-    assert len(responses[1]["result"]["tools"]) == 9
+    assert len(responses[1]["result"]["tools"]) == 10
     assert responses[2]["result"]["isError"] is False
     assert responses[3]["result"]["isError"] is True  # SSRF blocked cleanly via MCP
     assert responses[4]["result"]["isError"] is False
@@ -292,6 +332,9 @@ def _test_mcp_stdio(sample_dir: Path, out_dir: Path) -> None:
     assert responses[5]["result"]["isError"] is False
     h_payload = json.loads(responses[5]["result"]["content"][0]["text"])
     assert h_payload["best_score"] > 0
+    assert responses[6]["result"]["isError"] is False
+    rea_payload = json.loads(responses[6]["result"]["content"][0]["text"])
+    assert rea_payload["files_ingested"] >= 3
 
 
 def main() -> None:
@@ -314,7 +357,10 @@ def main() -> None:
         # 4. Autonomous Deep Research Self-Agent (multi-round + prompt-injection quarantine)
         agent_stats = _test_research_agent(tmp_path)
 
-        # 5. Multimodal files including colliding filenames across subdirs & near-duplicate image
+        # 5. Clean-Room REA bridge + AST/code symbol extraction & chunking
+        rea_stats = _test_rea_ingest_and_chunk(tmp_path)
+
+        # 6. Multimodal files including colliding filenames across subdirs & near-duplicate image
         (raw_dir / "guide.md").write_text(
             "WebCrawler v2.0 Privacy-First Deep Research.\n\n"
             + ("Concurrent BFS search and gzipped JSONL training export for AI agents. " * 20),
@@ -332,7 +378,7 @@ def main() -> None:
         _make_sample_ui_image(img_b, accent=(18, 185, 129))  # near-duplicate of img_a
         vid_created = _make_sample_video(raw_dir / "demo.mp4")
 
-        # 6. Mắt Thần WebP vs PNG + zero-OpenCV fallback
+        # 7. Mắt Thần WebP vs PNG + zero-OpenCV fallback
         som_webp = tmp_path / "som.webp"
         som_png = tmp_path / "som.png"
         eye_webp = analyze_image_mat_than(img_a, som_output_path=som_webp, max_dim=1024)
@@ -341,7 +387,7 @@ def main() -> None:
         assert len(fallback_boxes) >= 2
         webp_saved_pct = round((1.0 - som_webp.stat().st_size / max(1, som_png.stat().st_size)) * 100.0, 1)
 
-        # 7. Concurrent Harvest (collision check) + Perceptual dHash dedup in Chunker
+        # 8. Concurrent Harvest (collision check) + Perceptual dHash dedup in Chunker
         bundle = harvest_path(raw_dir, work_dir=tmp_path / "work", keyframe_interval_sec=1.5)
         img_records = [r for r in bundle["records"] if r["modality"] == "image"]
         assert len(img_records) == 2
@@ -362,7 +408,7 @@ def main() -> None:
             else:
                 json.loads(content)
 
-        # 8. MCP stdio end-to-end
+        # 9. MCP stdio end-to-end
         _test_mcp_stdio(raw_dir, tmp_path)
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
@@ -377,12 +423,13 @@ def main() -> None:
                     **research_stats,
                     **harness_stats,
                     **agent_stats,
+                    **rea_stats,
                     "mat_than_regions": eye_webp["detected_regions_count"],
                     "mat_than_pil_fallback_regions": len(fallback_boxes),
                     "som_webp_saved_pct": webp_saved_pct,
                     "dataset_space_saved_pct": ds["space_saved_pct"],
                     "duplicates_dropped": ds["duplicates_dropped"],
-                    "mcp_tools_verified": 9,
+                    "mcp_tools_verified": 10,
                 },
                 ensure_ascii=False,
                 indent=2,

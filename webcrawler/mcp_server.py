@@ -17,6 +17,7 @@ from webcrawler.harness import load_active_profile, run_harness
 from webcrawler.json_chunker import build_training_datasets
 from webcrawler.multimodal_harvester import harvest_path
 from webcrawler.playwright_eye import analyze_image_mat_than, playwright_capture_target
+from webcrawler.rea_bridge import rea_ingest_and_chunk
 from webcrawler.web_research import check_environment_health, deep_research, fetch_url_extract, web_search
 
 SERVER_INFO = {"name": "webcrawler-deep-research", "version": __version__}
@@ -153,6 +154,22 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["goal"],
         },
     },
+    {
+        "name": "rea_ingest_and_chunk",
+        "description": "Lawful clean-room REA bridge: extract Python AST/code symbols & REA JSON/MD specs and chunk into compressed JSON/JSONL.gz training datasets.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target": {"type": "string"},
+                "output_dir": {"type": "string"},
+                "execute_doctor": {"type": "boolean", "default": False},
+                "chunk_size": {"type": "integer"},
+                "overlap": {"type": "integer"},
+                "compress": {"type": "boolean", "default": True},
+            },
+            "required": ["target", "output_dir"],
+        },
+    },
 ]
 
 
@@ -236,6 +253,15 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> Any:
             provider=args.get("provider", "auto"),
             output_dir=args.get("output_dir"),
             workers=int(args["workers"]) if args.get("workers") is not None else None,
+            compress=bool(args.get("compress", True)),
+        )
+    if name == "rea_ingest_and_chunk":
+        return rea_ingest_and_chunk(
+            target=args["target"],
+            output_dir=args["output_dir"],
+            execute_doctor=bool(args.get("execute_doctor", False)),
+            chunk_size=int(args["chunk_size"]) if args.get("chunk_size") is not None else None,
+            overlap=int(args["overlap"]) if args.get("overlap") is not None else None,
             compress=bool(args.get("compress", True)),
         )
     raise ValueError(f"Unknown tool: {name}")

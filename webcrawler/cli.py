@@ -16,6 +16,7 @@ from webcrawler.harness import load_active_profile, run_harness
 from webcrawler.json_chunker import build_training_datasets
 from webcrawler.multimodal_harvester import harvest_path
 from webcrawler.playwright_eye import analyze_image_mat_than, playwright_capture_target
+from webcrawler.rea_bridge import rea_ingest_and_chunk
 from webcrawler.web_research import check_environment_health, deep_research, fetch_url_extract, web_search
 
 
@@ -92,6 +93,14 @@ def main() -> None:
     p_ag.add_argument("--workers", type=int, default=prof["workers"])
     p_ag.add_argument("--no-compress", action="store_true")
 
+    p_rea = sub.add_parser("rea", help="Clean-room REA blueprint + code/spec AST extraction & dataset chunking")
+    p_rea.add_argument("target", help="Authorized source directory/file, REA JSON/MD export dir, or target spec")
+    p_rea.add_argument("--out", required=True, help="Output directory for rea_blueprint.json, code_symbols.json & .jsonl.gz")
+    p_rea.add_argument("--execute-doctor", action="store_true", help="Run read-only `rea doctor --json` if installed")
+    p_rea.add_argument("--chunk-size", type=int, default=prof["chunk_size"])
+    p_rea.add_argument("--overlap", type=int, default=prof["overlap"])
+    p_rea.add_argument("--no-compress", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "doctor":
@@ -158,6 +167,15 @@ def main() -> None:
             provider=args.provider,
             output_dir=args.out,
             workers=args.workers,
+            compress=not args.no_compress,
+        )
+    elif args.command == "rea":
+        res = rea_ingest_and_chunk(
+            target=args.target,
+            output_dir=args.out,
+            execute_doctor=args.execute_doctor,
+            chunk_size=args.chunk_size,
+            overlap=args.overlap,
             compress=not args.no_compress,
         )
     else:
